@@ -1,0 +1,48 @@
+---
+description: Core project architecture — Angular 17+ Chrome Extension MV3 with Shadow DOM isolation
+alwaysApply: true
+---
+
+# Project Architecture
+
+**Stack:** Angular 17+, Chrome Extension Manifest V3, TypeScript, RxJS.
+
+## Shadow DOM Isolation
+
+Angular elements are injected into host pages via Shadow DOM. This is the **non-negotiable isolation boundary** — it prevents CSS bleed between the extension UI and the host page.
+
+- Always attach Angular components inside a Shadow Root, never directly to `document.body`.
+- Never use global CSS selectors that could leak outside the Shadow Root.
+
+## Extension Layer Responsibilities
+
+| Layer | Responsibility |
+|---|---|
+| Content Script | DOM access, Shadow DOM mount, message relay |
+| Background Service Worker | Long-lived logic, chrome API coordination |
+| Sidebar / Popup | Angular UI, user interaction |
+
+## State Sharing (Content Script ↔ Sidebar)
+
+Use `BehaviorSubject`-backed Angular Services as the single source of truth for shared state (e.g., selected text). Do **not** pass state through DOM events or global variables.
+
+## Chrome APIs — Always Wrap
+
+`chrome.storage.local` and `chrome.runtime.sendMessage` must always be encapsulated in Promise-based or Observable-based Angular Services. Never call them inline in components.
+
+```typescript
+// ✅ GOOD — Service wraps the Chrome API
+@Injectable({ providedIn: 'root' })
+export class StorageService {
+  get<T>(key: string): Observable<T> {
+    return from(chrome.storage.local.get(key)).pipe(
+      map(result => result[key] as T)
+    );
+  }
+}
+
+// ❌ BAD — direct call inside a component
+ngOnInit() {
+  chrome.storage.local.get('key', val => { ... });
+}
+```

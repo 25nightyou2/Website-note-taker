@@ -1,0 +1,27 @@
+{
+  "name": "gpt-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build:content": "esbuild src/content/content-script.ts --bundle --outfile=dist/content-script.js --platform=browser --target=chrome120 --external:chrome --format=iife --tsconfig=tsconfig.json",
+    "build:manifest": "cp public/manifest.json dist/manifest.json && mkdir -p dist/icons && cp public/icons/*.png dist/icons/",
+    "build": "npm run build:manifest && npm run build:content",
+    "watch:content": "esbuild src/content/content-script.ts --bundle --outfile=dist/content-script.js --platform=browser --target=chrome120 --external:chrome --format=iife --tsconfig=tsconfig.json --watch"
+  },
+  "dependencies": {
+    "@angular/common": "^17.0.0",
+    "@angular/compiler": "^17.0.0",
+    "@angular/core": "^17.0.0",
+    "@angular/elements": "^17.0.0",
+    "@angular/forms": "^17.3.12",
+    "@angular/platform-browser": "^17.0.0",
+    "rxjs": "^7.8.0",
+    "zone.js": "^0.14.0"
+  },
+  "devDependencies": {
+    "@angular-devkit/build-angular": "^17.0.0",
+    "@angular/cli": "^17.0.0",
+    "esbuild": "^0.20.0",
+    "typescript": "^5.2.0"
+  }
+}

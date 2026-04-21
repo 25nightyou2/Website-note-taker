@@ -1,0 +1,58 @@
+---
+description: Angular component design, state management, and readability patterns for this extension
+globs: **/*.ts
+alwaysApply: false
+---
+
+# Angular Coding Patterns
+
+## Components — Standalone, Dumb UI
+
+- Always use **standalone components** (`standalone: true`).
+- UI components must be **dumb**: they render data and emit events. No direct API calls, no `chrome.*` calls.
+- Business logic (BYOK API calls, storage reads, message passing) belongs exclusively in injectable **Services**.
+
+```typescript
+// ✅ GOOD — dumb component delegates to service
+@Component({ standalone: true, ... })
+export class SidebarComponent {
+  constructor(private aiService: AiService) {}
+  onSubmit(text: string) { this.aiService.query(text).subscribe(...); }
+}
+
+// ❌ BAD — component calls API directly
+onSubmit(text: string) { fetch('https://api.openai.com/...', { ... }); }
+```
+
+## State Management — BehaviorSubject
+
+Use `BehaviorSubject` in services for shared, reactive state.
+
+```typescript
+@Injectable({ providedIn: 'root' })
+export class SelectionStateService {
+  private selectedText$ = new BehaviorSubject<string>('');
+  readonly selection$ = this.selectedText$.asObservable();
+
+  setSelection(text: string) { this.selectedText$.next(text); }
+}
+```
+
+## Readability — No Deep Chains
+
+For complex DOM traversals, XPath generation, or array transformations, **break the logic into clearly named intermediate variables** instead of chaining operators.
+
+```typescript
+// ✅ GOOD — readable step-by-step
+const paragraphs = Array.from(document.querySelectorAll('p'));
+const nonEmpty = paragraphs.filter(p => p.textContent?.trim().length > 0);
+const indices = nonEmpty.map((_, i) => i + 1);
+const xpathSegments = indices.map(i => `p[${i}]`);
+const xpath = '//' + xpathSegments.join('/following-sibling::');
+
+// ❌ BAD — nested chain that's hard to reason about
+const xpath = '//' + Array.from(document.querySelectorAll('p'))
+  .filter(p => p.textContent?.trim().length > 0)
+  .map((_, i) => `p[${i + 1}]`)
+  .join('/following-sibling::');
+```

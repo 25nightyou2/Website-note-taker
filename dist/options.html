@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Website Note Taker — Settings</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --primary:    #6c63ff;
+      --gradient:   linear-gradient(135deg, #6c63ff, #a78bfa);
+      --bg:         #f8f7ff;
+      --card:       #ffffff;
+      --accent:     #ede9fe;
+      --border:     #e0dcfc;
+      --text:       #4c4a6d;
+      --text-muted: #9ca3af;
+      --font:       'Patrick Hand', cursive;
+    }
+
+    body {
+      font-family: var(--font);
+      font-size: 15px;
+      color: var(--text);
+      background: var(--bg);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 36px 16px 60px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 520px;
+    }
+
+    /* ── Page header ── */
+    .page-header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+    .page-header .icon {
+      font-size: 40px;
+      display: block;
+      margin-bottom: 6px;
+    }
+    .page-header h1 {
+      font-size: 28px;
+      font-weight: 700;
+      background: var(--gradient);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .page-header p {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    /* ── Section card ── */
+    .card {
+      background: var(--card);
+      border-radius: 18px;
+      border: 1.5px solid var(--border);
+      padding: 24px;
+      margin-bottom: 18px;
+      box-shadow: 0 3px 16px rgba(0,0,0,.05);
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: .5px;
+      text-transform: uppercase;
+      color: var(--primary);
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .section-title::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* ── Theme swatches ── */
+    .theme-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+    }
+
+    .theme-swatch {
+      border-radius: 14px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      overflow: hidden;
+      transition: transform .15s, box-shadow .15s, border-color .15s;
+      position: relative;
+    }
+    .theme-swatch:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,.1); }
+    .theme-swatch.active {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+    }
+
+    .swatch-preview {
+      height: 56px;
+      display: flex;
+      align-items: stretch;
+    }
+    .swatch-bar { width: 5px; flex-shrink: 0; }
+    .swatch-content {
+      flex: 1;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .swatch-line {
+      height: 7px;
+      border-radius: 4px;
+      opacity: .5;
+    }
+    .swatch-line.wide { width: 70%; opacity: .3; }
+
+    .swatch-footer {
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1.5px solid rgba(0,0,0,.05);
+    }
+    .swatch-name { font-size: 14px; font-weight: 700; }
+    .swatch-check {
+      width: 18px; height: 18px; border-radius: 50%;
+      border: 2px solid currentColor;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; opacity: .35;
+      transition: opacity .15s;
+    }
+    .theme-swatch.active .swatch-check { opacity: 1; background: currentColor; }
+    .theme-swatch.active .swatch-check::after { content: '✓'; color: #fff; font-weight: 700; }
+
+    /* ── Opacity sliders ── */
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .slider-item { display: flex; flex-direction: column; gap: 6px; }
+    .slider-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .slider-value {
+      font-size: 13px;
+      color: var(--primary);
+      font-weight: 700;
+      min-width: 36px;
+      text-align: right;
+    }
+    .slider-hint { font-size: 12px; color: var(--text-muted); margin-top: -2px; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--border);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: var(--primary);
+      box-shadow: 0 2px 6px rgba(0,0,0,.2);
+      cursor: pointer;
+      transition: transform .15s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+
+    /* ── API Key section ── */
+    .key-indicator {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 13px;
+      background: var(--accent);
+      border-radius: 10px;
+      margin-bottom: 14px;
+      font-size: 13px;
+      color: var(--text);
+    }
+    .dot {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: var(--border);
+      flex-shrink: 0;
+      transition: background .3s;
+    }
+    .dot.active { background: #16a34a; box-shadow: 0 0 0 3px #16a34a22; }
+
+    .field-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    .input-row { display: flex; gap: 8px; margin-bottom: 10px; }
+
+    input[type="password"],
+    input[type="text"] {
+      flex: 1;
+      padding: 9px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      font-size: 14px;
+      font-family: var(--font);
+      outline: none;
+      background: var(--bg);
+      color: var(--text);
+      transition: border-color .15s, box-shadow .15s;
+    }
+    input[type="password"]::placeholder,
+    input[type="text"]::placeholder { color: var(--text-muted); font-style: italic; }
+    input[type="password"]:focus,
+    input[type="text"]:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent);
+    }
+
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .btn {
+      padding: 9px 18px;
+      border: none;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: var(--font);
+      cursor: pointer;
+      transition: opacity .15s, transform .1s;
+    }
+    .btn:hover { opacity: .88; transform: translateY(-1px); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-ghost {
+      background: var(--accent);
+      color: var(--primary);
+      border: 1.5px solid var(--border);
+    }
+
+    .status {
+      font-size: 13px;
+      min-height: 20px;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+    .status.ok  { color: #16a34a; }
+    .status.err { color: #ef4444; }
+
+    .hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 14px;
+      line-height: 1.7;
+    }
+    .hint a { color: var(--primary); text-decoration: none; }
+    .hint a:hover { text-decoration: underline; }
+
+    /* ── Font toggle ── */
+    .font-toggle {
+      display: flex;
+      gap: 10px;
+    }
+    .font-btn {
+      flex: 1;
+      padding: 14px 12px;
+      border-radius: 14px;
+      border: 2px solid var(--border);
+      background: var(--bg);
+      cursor: pointer;
+      text-align: center;
+      transition: border-color .15s, box-shadow .15s, background .15s;
+      font-family: var(--font);
+    }
+    .font-btn:hover { background: var(--accent); }
+    .font-btn.active {
+      border-color: var(--primary);
+      background: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent);
+    }
+    .font-btn-label {
+      display: block;
+      font-size: 22px;
+      margin-bottom: 5px;
+      line-height: 1;
+    }
+    .font-btn-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .font-btn-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    /* Preview text uses the actual font */
+    .font-btn[data-font="handwritten"] .font-btn-label { font-family: 'Patrick Hand', cursive; }
+    .font-btn[data-font="normal"] .font-btn-label { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+
+    /* ── Save banner ── */
+    .save-banner {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--primary);
+      color: #fff;
+      padding: 10px 24px;
+      border-radius: 20px;
+      font-size: 14px;
+      font-weight: 700;
+      box-shadow: 0 6px 24px rgba(0,0,0,.2);
+      transition: transform .3s ease;
+      white-space: nowrap;
+    }
+    .save-banner.show { transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <div class="page-header">
+    <span class="icon">✦</span>
+    <h1>Website Note Taker</h1>
+    <p>Settings &amp; Customisation</p>
+  </div>
+
+  <!-- Theme Picker -->
+  <div class="card">
+    <div class="section-title">✏️ Theme</div>
+    <div class="theme-grid" id="themeGrid"></div>
+  </div>
+
+  <!-- Font Style -->
+  <div class="card">
+    <div class="section-title">✏️ Font Style</div>
+    <div class="font-toggle" id="fontToggle">
+      <button class="font-btn active" data-font="handwritten">
+        <span class="font-btn-label">Aa</span>
+        <div class="font-btn-name">Handwritten</div>
+        <div class="font-btn-sub">Patrick Hand — neat &amp; legible</div>
+      </button>
+      <button class="font-btn" data-font="normal">
+        <span class="font-btn-label" style="font-family:-apple-system,sans-serif">Aa</span>
+        <div class="font-btn-name">Normal</div>
+        <div class="font-btn-sub">System font — clean &amp; sharp</div>
+      </button>
+    </div>
+  </div>
+
+  <!-- Annotation Appearance -->
+  <div class="card">
+    <div class="section-title">🎨 Annotation Appearance</div>
+    <div class="slider-row">
+      <div class="slider-item">
+        <div class="slider-label">
+          <span>Label Opacity</span>
+          <span class="slider-value" id="annOpacityVal">50%</span>
+        </div>
+        <input type="range" id="annOpacity" min="10" max="95" value="50" />
+        <div class="slider-hint">Lower = more transparent floating label</div>
+      </div>
+      <div class="slider-item">
+        <div class="slider-label">
+          <span>Connector Line Opacity</span>
+          <span class="slider-value" id="lineOpacityVal">30%</span>
+        </div>
+        <input type="range" id="lineOpacity" min="5" max="80" value="30" />
+        <div class="slider-hint">Lower = more subtle dashed line</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- API Key -->
+  <div class="card">
+    <div class="section-title">🔑 Claude API Key</div>
+
+    <div class="key-indicator">
+      <span class="dot" id="keyDot"></span>
+      <span id="keyStatus">No API key saved</span>
+    </div>
+
+    <label class="field-label" for="apiKeyInput">API Key</label>
+    <div class="input-row">
+      <input type="password" id="apiKeyInput" placeholder="sk-ant-…" autocomplete="off" />
+      <button class="btn btn-ghost" id="toggleBtn">Show</button>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="saveBtn">Save Key</button>
+      <button class="btn btn-ghost"   id="clearBtn">Clear</button>
+    </div>
+
+    <div class="status" id="statusMsg"></div>
+
+    <p class="hint">
+      Your key is stored locally on this device only — never sent anywhere except directly to Anthropic.<br><br>
+      Get your key at <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a>.
+      Uses <strong>claude-haiku</strong> — very affordable (~$0.0003 per request).
+    </p>
+  </div>
+
+</div>
+
+<!-- Save banner -->
+<div class="save-banner" id="saveBanner">✓ Settings saved!</div>
+
+<script src="options.js"></script>
+</body>
+</html>

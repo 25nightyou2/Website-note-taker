@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>GPT Plugin — Injector Visual Test</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      padding: 48px 64px;
+      max-width: 820px;
+      margin: 0 auto;
+      line-height: 1.8;
+      color: #1a1a2e;
+      background: #f8f9fc;
+    }
+
+    .tip {
+      background: #ede9fe;
+      border-left: 4px solid #6c63ff;
+      padding: 12px 18px;
+      border-radius: 6px;
+      margin-bottom: 32px;
+      font-size: 14px;
+    }
+    .tip strong { color: #5b21b6; }
+
+    h2 { color: #3730a3; margin-top: 36px; }
+
+    .log {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      background: #1e1b4b;
+      color: #a5b4fc;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-family: monospace;
+      font-size: 12px;
+      max-width: 460px;
+      max-height: 160px;
+      overflow-y: auto;
+      z-index: 9999;
+      pointer-events: none;
+    }
+    .log .entry { margin: 2px 0; }
+    .log .entry.ok   { color: #86efac; }
+    .log .entry.info { color: #a5b4fc; }
+    .log .entry.warn { color: #fcd34d; }
+
+    /* Highlight applied when user clicks the icon */
+    .ai-highlight {
+      background: rgba(108, 99, 255, 0.15);
+      border-bottom: 2px solid #6c63ff;
+      border-radius: 2px;
+      padding-bottom: 1px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="tip">
+    <strong>测试说明：</strong>
+    ① 选中文字 → 右下角出现 ✦ 图标。<br/>
+    ② 点击图标 → 文字高亮，弹出 AI 对话框。<br/>
+    ③ 点击<strong>高亮段落</strong>→ 对话框重新浮现。点击其他区域 → 对话框关闭。
+  </div>
+
+  <h2>示例段落一</h2>
+  <p>
+    人工智能正在深刻改变我们阅读、理解和处理信息的方式。当你在浏览一篇长文时，
+    能够即时选中一段话并获得 AI 解读，这将极大地降低理解成本，提升阅读效率。
+    这正是本插件想要解决的核心问题。
+  </p>
+
+  <h2>示例段落二（可以滚动后再选）</h2>
+  <p>
+    Shadow DOM 是 Web Components 标准的核心之一。它允许我们将组件的 DOM 和样式
+    封装在一个独立的子树中，与宿主页面完全隔离。对于浏览器扩展来说，这意味着
+    我们注入的 UI 不会被目标页面的 CSS 污染，也不会污染目标页面。
+  </p>
+
+  <p>
+    Angular Elements 则将 Angular 组件封装为原生 Custom Elements，使我们可以
+    在任意 HTML 环境（包括 Shadow DOM 内部）中使用 Angular 的全套能力，
+    包括依赖注入、变更检测和响应式数据流。
+  </p>
+
+  <h2>XPath 测试段落</h2>
+  <p id="xpath-target">
+    这段文字用于测试 XPath 生成。选中这里的<strong>任意子文本</strong>，
+    控制台将同时打印对应的 XPath 路径和还原验证结果。
+  </p>
+
+  <!-- Debug log panel -->
+  <div class="log" id="debug-log"></div>
+
+<script>
+// ============================================================
+// 0. Tiny debug logger
+// ============================================================
+const logPanel = document.getElementById('debug-log');
+function log(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `entry ${type}`;
+  el.textContent = `[${new Date().toLocaleTimeString('zh', {hour12:false})}] ${msg}`;
+  logPanel.prepend(el);
+  // cap at 20 entries
+  while (logPanel.children.length > 20) logPanel.removeChild(logPanel.lastChild);
+  console.log(`%c${msg}`, type === 'ok' ? 'color:green' : type === 'warn' ? 'color:orange' : 'color:#818cf8');
+}
+
+// ============================================================
+// 1. Register <ai-anchor-icon> as a native Web Component
+//    (stand-in for the real Angular Element — same tag name,
+//     same visual, zero Angular dependency needed for this test)
+// ============================================================
+class AiAnchorIcon extends HTMLElement {
+  connectedCallback() {
+    // Attach its own shadow root so styles are isolated
+    const shadow = this.attachShadow({ mode: 'open' });
+
+    shadow.innerHTML = `
+      <style>
+        button {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          border: none;
+          background: #6c63ff;
+          color: #fff;
+          font-size: 14px;
+          cursor: pointer;
+          box-shadow: 0 2px 8px rgba(0,0,0,.25);
+          transition: transform .15s ease, box-shadow .15s ease;
+        }
+        button:hover {
+          transform: scale(1.15);
+          box-shadow: 0 4px 12px rgba(108,99,255,.5);
+        }
+      </style>
+      <button title="Ask AI">✦</button>
+    `;
+
+    shadow.querySelector('button').addEventListener('click', () => {
+      // Dispatch a composed CustomEvent so it pierces the Shadow DOM boundary
+      // and reaches the document-level listener in the injector.
+      this.dispatchEvent(new CustomEvent('ai-icon-click', {
+        bubbles:  true,
+        composed: true,   // ← crosses shadow root boundaries
+      }));
+    });
+
+    log('<ai-anchor-icon> mounted into Shadow DOM', 'ok');
+  }
+}
+customElements.define('ai-anchor-icon', AiAnchorIcon);
+log('customElements.define() ✓', 'ok');
+
+
+// ============================================================
+// 1b. <ai-chat-popup> — floating dialog component
+// ============================================================
+class AiChatPopup extends HTMLElement {
+  connectedCallback() {
+    const shadow = this.attachShadow({ mode: 'open' });
+    const snippet = (this.getAttribute('data-text') || '').slice(0, 80);
+    const hasMore  = (this.getAttribute('data-text') || '').length > 80;
+
+    shadow.innerHTML = `
+      <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :host { display: block; }
+
+        .popup {
+          width: 300px;
+          background: #fff;
+          border-radius: 12px;
+          box-shadow: 0 8px 32px rgba(0,0,0,.18), 0 2px 8px rgba(108,99,255,.12);
+          overflow: hidden;
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+          animation: slideUp .18s ease;
+        }
+        @keyframes slideUp {
+          from { opacity: 0; transform: translateY(8px); }
+          to   { opacity: 1; transform: translateY(0);   }
+        }
+
+        .header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 10px 14px;
+          background: linear-gradient(135deg, #6c63ff, #a78bfa);
+          color: #fff;
+        }
+        .header-title {
+          font-size: 13px;
+          font-weight: 600;
+          letter-spacing: .3px;
+        }
+        .close-btn {
+          background: none;
+          border: none;
+          color: rgba(255,255,255,.8);
+          font-size: 18px;
+          cursor: pointer;
+          line-height: 1;
+          padding: 0 2px;
+          transition: color .1s;
+        }
+        .close-btn:hover { color: #fff; }
+
+        .quote {
+          margin: 12px 14px 8px;
+          padding: 8px 10px;
+          background: #f5f3ff;
+          border-left: 3px solid #6c63ff;
+          border-radius: 4px;
+          font-size: 12px;
+          color: #4c4a6d;
+          line-height: 1.5;
+          word-break: break-all;
+        }
+
+        .input-row {
+          display: flex;
+          gap: 6px;
+          padding: 10px 14px 14px;
+        }
+        input {
+          flex: 1;
+          padding: 7px 10px;
+          border: 1.5px solid #e0dff5;
+          border-radius: 8px;
+          font-size: 13px;
+          outline: none;
+          transition: border-color .15s;
+        }
+        input:focus { border-color: #6c63ff; }
+        .send-btn {
+          padding: 7px 12px;
+          background: #6c63ff;
+          color: #fff;
+          border: none;
+          border-radius: 8px;
+          font-size: 13px;
+          cursor: pointer;
+          transition: background .15s;
+          white-space: nowrap;
+        }
+        .send-btn:hover { background: #5b52e0; }
+      </style>
+
+      <div class="popup">
+        <div class="header">
+          <span class="header-title">✦ AI 助手</span>
+          <button class="close-btn" title="关闭">×</button>
+        </div>
+        <div class="quote">"${snippet}${hasMore ? '…' : ''}"</div>
+        <div class="input-row">
+          <input type="text" placeholder="问一个问题…" />
+          <button class="send-btn">发送</button>
+        </div>
+      </div>
+    `;
+
+    // Close button → bubble a composed event so injector can hear it
+    shadow.querySelector('.close-btn').addEventListener('click', () => {
+      this.dispatchEvent(new CustomEvent('ai-popup-close', { bubbles: true, composed: true }));
+    });
+
+    // Send button → log for now (real impl calls AI API)
+    shadow.querySelector('.send-btn').addEventListener('click', () => {
+      const input = shadow.querySelector('input');
+      const question = input.value.trim();
+      if (question) {
+        log(`💬 "${question}"`, 'ok');
+        input.value = '';
+        input.focus();
+      }
+    });
+
+    // Send on Enter key
+    shadow.querySelector('input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') shadow.querySelector('.send-btn').click();
+    });
+
+    log('<ai-chat-popup> mounted ✓', 'ok');
+  }
+}
+customElements.define('ai-chat-popup', AiChatPopup);
+log('customElements.define(ai-chat-popup) ✓', 'ok');
+
+
+// ============================================================
+// 2. Injector logic
+//    Translated 1-to-1 from src/content/injector.ts
+//    (TypeScript types stripped, logic identical)
+// ============================================================
+
+const HOST_ID          = 'ai-anchor-icon-host';
+const POPUP_HOST_ID    = 'ai-chat-popup-host';
+const DEBOUNCE_DELAY   = 150;
+const ICON_OFFSET_PX   = 6;
+const POPUP_WIDTH      = 300;
+const POPUP_HEIGHT     = 170; // approximate height for above/below decision
+
+let debounceTimer = null;
+
+// Frozen snapshot of the user's last valid Range.
+// Must be set BEFORE the debounce fires, because clicking anything
+// clears window.getSelection() immediately on mousedown.
+let savedRange = null;
+
+function getSelectionRect() {
+  const selection = window.getSelection();
+
+  const hasSelection = selection !== null && selection.rangeCount > 0;
+  if (!hasSelection) return null;
+
+  const selectedText = selection.toString().trim();
+  if (selectedText.length === 0) return null;
+
+  const range = selection.getRangeAt(0);
+  const rect  = range.getBoundingClientRect();
+
+  const isValidRect = rect.width > 0 || rect.height > 0;
+  if (!isValidRect) return null;
+
+  return rect;
+}
+
+function removeAnchorIcon() {
+  const existing = document.getElementById(HOST_ID);
+  if (existing) {
+    existing.remove();
+    log('old host removed', 'info');
+  }
+}
+
+function isClickInsideHost(target) {
+  if (!(target instanceof Node)) return false;
+  const host = document.getElementById(HOST_ID);
+  return host !== null && host.contains(target);
+}
+
+function isClickInsidePopup(target) {
+  if (!(target instanceof Node)) return false;
+  const host = document.getElementById(POPUP_HOST_ID);
+  return host !== null && host.contains(target);
+}
+
+// Returns the nearest .ai-highlight ancestor (or the element itself), or null.
+function getHighlightAncestor(target) {
+  if (!(target instanceof Element)) return null;
+  return target.closest('.ai-highlight');
+}
+
+function injectAnchorIcon(rect) {
+  // Viewport → document absolute coords
+  const docTop  = rect.bottom + window.scrollY + ICON_OFFSET_PX;
+  const docLeft = rect.right  + window.scrollX + ICON_OFFSET_PX;
+
+  log(`inject at (${docLeft.toFixed(0)}, ${docTop.toFixed(0)}) — rect.bottom=${rect.bottom.toFixed(0)} scrollY=${window.scrollY.toFixed(0)}`, 'info');
+
+  const host = document.createElement('div');
+  host.id = HOST_ID;
+  host.style.position     = 'absolute';
+  host.style.top          = `${docTop}px`;
+  host.style.left         = `${docLeft}px`;
+  host.style.width        = '0';
+  host.style.height       = '0';
+  host.style.overflow     = 'visible';
+  host.style.zIndex       = '2147483647';
+  host.style.pointerEvents = 'auto';
+
+  const shadowRoot = host.attachShadow({ mode: 'open' });
+  const anchorIcon = document.createElement('ai-anchor-icon');
+  shadowRoot.appendChild(anchorIcon);
+
+  document.body.appendChild(host);
+  log('Shadow DOM host appended to body ✓', 'ok');
+}
+
+// ---------------------------------------------------------------------------
+// Popup
+// ---------------------------------------------------------------------------
+
+/**
+ * Injects <ai-chat-popup> into a Shadow DOM host, positioned above or below
+ * the given viewport rect (whichever has more space). Centered horizontally.
+ *
+ * @param viewportRect  getBoundingClientRect() of the anchor element/range
+ * @param selectedText  Text to display in the popup quote block
+ */
+function injectPopup(viewportRect, selectedText) {
+  removePopup();
+
+  // Horizontal: center on the rect, clamped to stay within viewport.
+  const centerX = viewportRect.left + viewportRect.width / 2;
+  const rawLeft = centerX - POPUP_WIDTH / 2;
+  const clampedLeft = Math.max(8, Math.min(rawLeft, window.innerWidth - POPUP_WIDTH - 8));
+  const docLeft = clampedLeft + window.scrollX;
+
+  // Vertical: prefer above; fall back to below if not enough room.
+  const spaceAbove = viewportRect.top;
+  const aboveIsPossible = spaceAbove >= POPUP_HEIGHT + 12;
+  const docTop = aboveIsPossible
+    ? viewportRect.top  + window.scrollY - POPUP_HEIGHT - 12
+    : viewportRect.bottom + window.scrollY + 8;
+
+  const host = document.createElement('div');
+  host.id = POPUP_HOST_ID;
+  host.style.position     = 'absolute';
+  host.style.top          = `${docTop}px`;
+  host.style.left         = `${docLeft}px`;
+  host.style.width        = `${POPUP_WIDTH}px`;
+  host.style.zIndex       = '2147483646';
+  host.style.pointerEvents = 'auto';
+
+  const shadowRoot = host.attachShadow({ mode: 'open' });
+  const popup = document.createElement('ai-chat-popup');
+  popup.setAttribute('data-text', selectedText);
+  shadowRoot.appendChild(popup);
+
+  document.body.appendChild(host);
+  log('popup injected ✓', 'ok');
+}
+
+function removePopup() {
+  document.getElementById(POPUP_HOST_ID)?.remove();
+}
+
+// ---------------------------------------------------------------------------
+// Highlight
+// ---------------------------------------------------------------------------
+
+/**
+ * Wraps the saved Range in a <mark class="ai-highlight"> element.
+ * Stores the selected text as a data attribute so clicking the mark
+ * later can reopen the popup with the correct quote.
+ */
+function applyHighlight(range, selectedText) {
+  const mark = document.createElement('mark');
+  mark.className = 'ai-highlight';
+  mark.dataset.selectedText = selectedText;
+
+  try {
+    range.surroundContents(mark);
+  } catch {
+    // Selection spans partial elements (e.g. starts inside <strong>).
+    const fragment = range.extractContents();
+    mark.appendChild(fragment);
+    range.insertNode(mark);
+  }
+
+  return mark;
+}
+
+// ---------------------------------------------------------------------------
+// Handlers
+// ---------------------------------------------------------------------------
+
+function handleMouseUp(rect) {
+  removeAnchorIcon();
+  if (rect !== null) {
+    injectAnchorIcon(rect);
+  } else {
+    log('no valid selection — icon removed', 'info');
+  }
+}
+
+function onMouseUp(event) {
+  // If the mouseup came from inside the icon host (e.g. user clicks the button),
+  // do NOT interfere — the icon click handler will take over.
+  if (isClickInsideHost(event.target)) return;
+
+  // Snapshot the Range RIGHT NOW while the selection still exists.
+  // cloneRange() freezes the boundary points; the live selection can
+  // be cleared after this line without affecting our snapshot.
+  const selection = window.getSelection();
+  const hasLiveSelection = selection && selection.rangeCount > 0
+                           && selection.toString().trim().length > 0;
+  savedRange = hasLiveSelection ? selection.getRangeAt(0).cloneRange() : null;
+
+  // Capture the rect immediately too — same reason (must read before debounce).
+  const rect = getSelectionRect();
+
+  if (debounceTimer !== null) clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null;
+    handleMouseUp(rect);
+  }, DEBOUNCE_DELAY);
+}
+
+function onMouseDown(event) {
+  // Never interfere with clicks inside the anchor icon.
+  if (isClickInsideHost(event.target)) return;
+
+  // Clicking inside the popup or on a highlight → keep popup alive.
+  const insidePopup   = isClickInsidePopup(event.target);
+  const onHighlight   = getHighlightAncestor(event.target) !== null;
+  if (!insidePopup && !onHighlight) {
+    removePopup();
+  }
+
+  if (debounceTimer !== null) { clearTimeout(debounceTimer); debounceTimer = null; }
+  removeAnchorIcon();
+}
+
+// Fired by the composed CustomEvent dispatched from inside <ai-anchor-icon>.
+function onIconClick() {
+  if (!savedRange) {
+    log('icon clicked but no saved range', 'warn');
+    return;
+  }
+
+  const selectedText = savedRange.toString().trim();
+
+  // 1. Get the viewport rect BEFORE the range is mutated by surroundContents.
+  const rangeRect = savedRange.getBoundingClientRect();
+
+  // 2. Wrap the selection in a highlight mark.
+  applyHighlight(savedRange, selectedText);
+  log('highlight applied ✓', 'ok');
+
+  // 3. Open the popup anchored to where the selection was.
+  injectPopup(rangeRect, selectedText);
+
+  // 4. Log the XPath for persistence verification.
+  try {
+    const startXPath = buildNodeXPath(savedRange.startContainer);
+    const endXPath   = buildNodeXPath(savedRange.endContainer);
+    log(`XPath start: ${startXPath}`, 'info');
+    log(`XPath end:   ${endXPath}`,   'info');
+
+    const roundTripOk = resolveXPath(startXPath) === savedRange.startContainer
+                     && resolveXPath(endXPath)   === savedRange.endContainer;
+    log(`Round-trip: ${roundTripOk ? '✅ OK' : '❌ MISMATCH'}`, roundTripOk ? 'ok' : 'warn');
+  } catch(e) {
+    log('XPath error: ' + e.message, 'warn');
+  }
+
+  // 5. Icon served its purpose — remove it.
+  removeAnchorIcon();
+  savedRange = null;
+}
+
+// Clicking a highlight re-anchors the popup to that specific mark element.
+function onHighlightClick(event) {
+  const mark = getHighlightAncestor(event.target);
+  if (!mark) return;
+
+  const markRect    = mark.getBoundingClientRect();
+  const storedText  = mark.dataset.selectedText || mark.textContent.trim();
+  injectPopup(markRect, storedText);
+  log('popup re-opened from highlight click', 'ok');
+}
+
+// Fired when user clicks × inside <ai-chat-popup>.
+function onPopupClose() {
+  removePopup();
+  log('popup closed', 'info');
+}
+
+document.addEventListener('mouseup',        onMouseUp);
+document.addEventListener('mousedown',      onMouseDown);
+document.addEventListener('click',          onHighlightClick);
+document.addEventListener('ai-icon-click',  onIconClick);
+document.addEventListener('ai-popup-close', onPopupClose);
+log('injector event listeners attached ✓', 'ok');
+
+
+// ============================================================
+// 3. XPath util smoke test
+//    Translated from src/utils/xpath.util.ts
+// ============================================================
+
+function getSameTagSiblingIndex(element) {
+  const tagName = element.tagName;
+  const sameTagSiblings = Array.from(element.parentElement?.children ?? [])
+    .filter(s => s.tagName === tagName);
+  return sameTagSiblings.indexOf(element) + 1;
+}
+
+function getTextNodeSiblingIndex(textNode) {
+  const textSiblings = Array.from(textNode.parentNode?.childNodes ?? [])
+    .filter(n => n.nodeType === Node.TEXT_NODE);
+  return textSiblings.indexOf(textNode) + 1;
+}
+
+function buildElementXPath(element) {
+  const segments = [];
+  let current = element;
+  while (current !== null && current.nodeType === Node.ELEMENT_NODE) {
+    const tagName = current.tagName.toLowerCase();
+    const index   = getSameTagSiblingIndex(current);
+    segments.unshift(`${tagName}[${index}]`);
+    current = current.parentElement;
+  }
+  return '/' + segments.join('/');
+}
+
+function buildNodeXPath(node) {
+  if (node.nodeType === Node.ELEMENT_NODE) return buildElementXPath(node);
+  if (node.nodeType === Node.TEXT_NODE) {
+    const parentXPath = buildElementXPath(node.parentElement);
+    const idx = getTextNodeSiblingIndex(node);
+    return `${parentXPath}/text()[${idx}]`;
+  }
+  throw new Error('Unsupported node type: ' + node.nodeType);
+}
+
+function resolveXPath(xpath) {
+  try {
+    const result = document.evaluate(xpath, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);
+    return result.singleNodeValue;
+  } catch(e) {
+    return null;
+  }
+}
+
+log('XPath utils ready ✓', 'ok');
+</script>
+</body>
+</html>
